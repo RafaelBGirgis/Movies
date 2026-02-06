@@ -1,0 +1,40 @@
+.cards-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  padding: 5rem 2rem 2rem;
+}
+
+.card {
+  background-color: #1e1e1e;
+  border-radius: 8px;
+  overflow: hidden;
+  width: 250px;
+  box-shadow: 0 10px 10px rgba(0, 0, 0, 0.3);
+}
+
+.card:hover{
+  border-radius: 10px;
+  transform: translateY(-8px);
+  box-shadow: 0 12px 24px rgba(136, 114, 3, 0.3)
+}
+
+.card img {
+  width: 100%;
+  height: 300px;
+  object-fit: cover;
+}
+
+.card-body {
+  padding: 1rem;
+}
+
+.card-body h3 {
+  margin: 0 0 0.5rem;
+  color: white;
+}
+
+.card-body p {
+  color: #aaa;
+  font-size: 0.9rem;
+}
