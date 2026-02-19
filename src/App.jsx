@@ -1,25 +1,22 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import Navbar from './Components/navbar'
+import LandingPage from './Pages/LandingPage'
+import FilmsPage from './Pages/FilmsPage'
+import CustomersPage from './pages/CustomersPage'
 import './app.css'
-import './Components/Styles/navbar.css'
-import './Components/Styles/card.css'
-import Navbar from './Components/navbar.jsx'
-import Card from './Components/card.jsx'
-
 
 function App() {
   return (
-    <>
+    <Router>
       <Navbar />
-      <div className="cards-container">
-        <Card title="Movie 1" image="https://via.placeholder.com/250x300" description="A great movie" />
-        <Card title="Movie 2" image="https://via.placeholder.com/250x300" description="Another great movie" />
-        <Card title="Movie 3" image="https://via.placeholder.com/250x300" description="Yet another one" />
-        <Card title="Movie 4" image="https://via.placeholder.com/250x300" description="Another great movie" />
-        <Card title="Movie 5" image="https://via.placeholder.com/250x300" description="Another great movie" />
+      <div className="page-content">
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/films" element={<FilmsPage />} />
+          <Route path="/customers" element={<CustomersPage />} />
+        </Routes>
       </div>
-    </>
+    </Router>
   )
 }
 

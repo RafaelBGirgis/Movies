@@ -1,19 +1,16 @@
-import { useState } from 'react'
-import './Styles/Navbar.css'
+import { Link } from 'react-router-dom'
 
 function Navbar() {
-  const [isOpen, setIsOpen] = useState(false)
-
   return (
-    <nav className="w-full navbar ">
-      <div className="flex items-center justify-between">
-        <a href="/">Movies</a>
-      </div>
+    <nav className="navbar">
+      <div className="navbar-brand">
 
-      <ul className={`navbar-links ${isOpen ? 'active' : ''}`}>
-        <li><a href="/">Home</a></li>
-        <li><a href="/about">About</a></li>
-        <li><a href="/contact">Contact</a></li>
+        <Link to="/">IBurnDVDs</Link>
+      </div>
+      <ul className="navbar-links">
+        <li><Link to="/">Home</Link></li>
+        <li><Link to="/films">Films</Link></li>
+        <li><Link to="/customers">Customers</Link></li>
       </ul>
     </nav>
   )
