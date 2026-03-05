@@ -203,8 +203,7 @@ function CustomersPage() {
                                     <th>Status</th>
                                     <th></th>
                                 </tr>
-                            </thead>
-                            <tbody>
+                            </thead>                            
                                 {customers.map((c, index) => (
                                     <tbody key={c.customer_id} className="customer-row-group">
                                         <tr
@@ -283,10 +282,9 @@ function CustomersPage() {
                                         )}
                                     </tbody>
                                 ))}
-                            </tbody>
+                            
                         </table>
                     </div>
-
                     <div className="pagination">
                         <button disabled={page <= 1} onClick={() => fetchCustomers(page - 1, query)}>
                             <ChevronLeft size={16} /> Prev
