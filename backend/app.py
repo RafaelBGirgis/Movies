@@ -366,6 +366,150 @@ def get_customer_detail(customer_id):
     conn.close()
     return jsonify(customer)
 
+@app.route('/api/customers/<int:customer_id>', methods=['PUT'])
+def update_customer(customer_id):
+    """Feature: Edit a customer's details"""
+    data = request.get_json()
+    if not data:
+        return jsonify({"error": "No data provided"}), 400
+
+    conn = get_db()
+    cursor = conn.cursor()
+
+    # Check customer exists
+    cursor.execute("SELECT address_id FROM customer WHERE customer_id = %s", (customer_id,))
+    row = cursor.fetchone()
+    if not row:
+        cursor.close()
+        conn.close()
+        return jsonify({"error": "Customer not found"}), 404
+    address_id = row[0]
+
+    # Update address if provided
+    if data.get('phone') is not None or data.get('address') is not None:
+        cursor.execute('''
+            UPDATE address SET phone = %s, address = %s WHERE address_id = %s
+        ''', (data.get('phone', ''), data.get('address', ''), address_id))
+
+    # Update customer fields
+    cursor.execute('''
+        UPDATE customer SET first_name = %s, last_name = %s, email = %s
+        WHERE customer_id = %s
+    ''', (data.get('first_name'), data.get('last_name'), data.get('email', ''), customer_id))
+    conn.commit()
+
+    cursor.execute('''
+        SELECT c.customer_id, c.first_name, c.last_name, c.email,
+               a.phone, CONCAT(a.address, ', ', ci.city) AS address,
+               c.active, c.create_date
+        FROM customer c
+        LEFT JOIN address a ON c.address_id = a.address_id
+        LEFT JOIN city ci ON a.city_id = ci.city_id
+        WHERE c.customer_id = %s
+    ''', (customer_id,))
+    updated = dict_rows(cursor)
+    cursor.close()
+    conn.close()
+    return jsonify(updated[0] if updated else {})
+
+
+@app.route('/api/customers/<int:customer_id>', methods=['DELETE'])
+def delete_customer(customer_id):
+    """Feature: Delete a customer"""
+    conn = get_db()
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT address_id FROM customer WHERE customer_id = %s", (customer_id,))
+    row = cursor.fetchone()
+    if not row:
+        cursor.close()
+        conn.close()
+        return jsonify({"error": "Customer not found"}), 404
+    address_id = row[0]
+
+    # Delete related payments and rentals first to satisfy FK constraints
+    cursor.execute('''
+        DELETE p FROM payment p
+        JOIN rental r ON p.rental_id = r.rental_id
+        WHERE r.customer_id = %s
+    ''', (customer_id,))
+    cursor.execute("DELETE FROM payment WHERE customer_id = %s", (customer_id,))
+    cursor.execute("DELETE FROM rental WHERE customer_id = %s", (customer_id,))
+    cursor.execute("DELETE FROM customer WHERE customer_id = %s", (customer_id,))
+    cursor.execute("DELETE FROM address WHERE address_id = %s", (address_id,))
+    conn.commit()
+
+    cursor.close()
+    conn.close()
+    return jsonify({"success": True, "customer_id": customer_id})
+
+
+@app.route('/api/rentals', methods=['POST'])
+def create_rental():
+    """Feature: Rent a film to a customer"""
+    data = request.get_json()
+    customer_id = data.get('customer_id')
+    film_id = data.get('film_id')
+    if not customer_id or not film_id:
+        return jsonify({"error": "customer_id and film_id are required"}), 400
+
+    conn = get_db()
+    cursor = conn.cursor()
+
+    # Find an available inventory item for this film
+    cursor.execute('''
+        SELECT i.inventory_id
+        FROM inventory i
+        WHERE i.film_id = %s
+          AND i.inventory_id NOT IN (
+              SELECT r.inventory_id FROM rental r WHERE r.return_date IS NULL
+          )
+        LIMIT 1
+    ''', (film_id,))
+    inv = cursor.fetchone()
+    if not inv:
+        cursor.close()
+        conn.close()
+        return jsonify({"error": "No copies available for rental"}), 409
+
+    inventory_id = inv[0]
+    cursor.execute('''
+        INSERT INTO rental (rental_date, inventory_id, customer_id, staff_id)
+        VALUES (NOW(), %s, %s, 1)
+    ''', (inventory_id, customer_id))
+    rental_id = cursor.lastrowid
+
+    # Insert a $0 payment placeholder so FK constraints are satisfied in some sakila setups
+    cursor.execute('''
+        INSERT INTO payment (customer_id, staff_id, rental_id, amount, payment_date)
+        VALUES (%s, 1, %s, 0.00, NOW())
+    ''', (customer_id, rental_id))
+
+    conn.commit()
+    cursor.close()
+    conn.close()
+    return jsonify({"success": True, "rental_id": rental_id}), 201
+
+
+@app.route('/api/rentals/<int:rental_id>/return', methods=['PUT'])
+def return_rental(rental_id):
+    """Feature: Mark a rental as returned"""
+    conn = get_db()
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT rental_id FROM rental WHERE rental_id = %s AND return_date IS NULL", (rental_id,))
+    if not cursor.fetchone():
+        cursor.close()
+        conn.close()
+        return jsonify({"error": "Rental not found or already returned"}), 404
+
+    cursor.execute("UPDATE rental SET return_date = NOW() WHERE rental_id = %s", (rental_id,))
+    conn.commit()
+    cursor.close()
+    conn.close()
+    return jsonify({"success": True, "rental_id": rental_id})
+
+
 if __name__ == '__main__':
     try:
         test = mysql.connector.connect(**DB_CONFIG)

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Search, Users, UserPlus, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Mail, Phone, MapPin, Film, X } from 'lucide-react'
+import { Search, Users, UserPlus, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Mail, Phone, MapPin, Film, X, Pencil, Trash2, RotateCcw } from 'lucide-react'
 
 function CustomersPage() {
     const [customers, setCustomers] = useState([])
@@ -11,9 +11,20 @@ function CustomersPage() {
     const [expandedId, setExpandedId] = useState(null)
     const [detailData, setDetailData] = useState(null)
     const [detailLoading, setDetailLoading] = useState(false)
+
+    // Add customer modal
     const [showModal, setShowModal] = useState(false)
     const [formData, setFormData] = useState({ first_name: '', last_name: '', email: '', phone: '', address: '' })
     const [formError, setFormError] = useState('')
+
+    // Edit customer modal
+    const [editModal, setEditModal] = useState(false)
+    const [editData, setEditData] = useState(null)
+    const [editError, setEditError] = useState('')
+
+    // Delete confirmation
+    const [deleteTarget, setDeleteTarget] = useState(null)
+    const [deleteLoading, setDeleteLoading] = useState(false)
 
     const fetchCustomers = (p, q) => {
         setLoading(true)
@@ -57,6 +68,7 @@ function CustomersPage() {
             .catch(() => setDetailLoading(false))
     }
 
+    // ADD CUSTOMER
     const handleAddCustomer = () => {
         if (!formData.first_name || !formData.last_name) {
             setFormError('First name and last name are required.')
@@ -75,6 +87,86 @@ function CustomersPage() {
                 fetchCustomers(page, query)
             })
             .catch(() => setFormError('Failed to add customer.'))
+    }
+
+    // EDIT CUSTOMER
+    const openEditModal = (e, customer) => {
+        e.stopPropagation()
+        // Strip city from address for editing (address stored as "addr, city")
+        const addrParts = customer.address ? customer.address.split(', ') : ['']
+        setEditData({
+            customer_id: customer.customer_id,
+            first_name: customer.first_name,
+            last_name: customer.last_name,
+            email: customer.email || '',
+            phone: customer.phone || '',
+            address: addrParts[0] || ''
+        })
+        setEditError('')
+        setEditModal(true)
+    }
+
+    const handleEditCustomer = () => {
+        if (!editData.first_name || !editData.last_name) {
+            setEditError('First name and last name are required.')
+            return
+        }
+        fetch(`/api/customers/${editData.customer_id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(editData)
+        })
+            .then(r => r.json())
+            .then((updated) => {
+                setEditModal(false)
+                setEditData(null)
+                // Refresh list and detail if open
+                fetchCustomers(page, query)
+                if (expandedId === editData.customer_id) {
+                    setDetailData(prev => prev ? { ...prev, ...updated } : prev)
+                }
+            })
+            .catch(() => setEditError('Failed to update customer.'))
+    }
+
+    // DELETE CUSTOMER
+    const handleDelete = (e, customer) => {
+        e.stopPropagation()
+        setDeleteTarget(customer)
+    }
+
+    const confirmDelete = () => {
+        if (!deleteTarget) return
+        setDeleteLoading(true)
+        fetch(`/api/customers/${deleteTarget.customer_id}`, { method: 'DELETE' })
+            .then(r => r.json())
+            .then(() => {
+                setDeleteLoading(false)
+                setDeleteTarget(null)
+                if (expandedId === deleteTarget.customer_id) {
+                    setExpandedId(null)
+                    setDetailData(null)
+                }
+                // Go to prev page if last item on page
+                const newPage = customers.length === 1 && page > 1 ? page - 1 : page
+                fetchCustomers(newPage, query)
+            })
+            .catch(() => { setDeleteLoading(false); setDeleteTarget(null) })
+    }
+
+    // MARK RETURNED
+    const handleReturn = (e, rentalId) => {
+        e.stopPropagation()
+        fetch(`/api/rentals/${rentalId}/return`, { method: 'PUT' })
+            .then(r => r.json())
+            .then(() => {
+                // Reload detail panel
+                if (expandedId) {
+                    fetch(`/api/customers/${expandedId}`)
+                        .then(r => r.json())
+                        .then(data => setDetailData(data))
+                }
+            })
     }
 
     return (
@@ -125,8 +217,16 @@ function CustomersPage() {
                                             <td>{c.email || '—'}</td>
                                             <td>{c.phone || '—'}</td>
                                             <td><span className={`status-badge ${c.active ? 'active' : 'inactive'}`}>{c.active ? 'Active' : 'Inactive'}</span></td>
-                                            <td className="card-toggle">
-                                                {expandedId === c.customer_id ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                                            <td className="row-actions" onClick={(e) => e.stopPropagation()}>
+                                                <button className="btn-icon btn-edit" title="Edit customer" onClick={(e) => openEditModal(e, c)}>
+                                                    <Pencil size={15} />
+                                                </button>
+                                                <button className="btn-icon btn-delete" title="Delete customer" onClick={(e) => handleDelete(e, c)}>
+                                                    <Trash2 size={15} />
+                                                </button>
+                                                <span className="card-toggle" onClick={(e) => { e.stopPropagation(); toggleDetail(c.customer_id) }}>
+                                                    {expandedId === c.customer_id ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                                                </span>
                                             </td>
                                         </tr>
                                         {expandedId === c.customer_id && (
@@ -151,6 +251,13 @@ function CustomersPage() {
                                                                             <span>{r.title}</span>
                                                                             <span className="rental-date">Rented: {new Date(r.rental_date).toLocaleDateString()}</span>
                                                                             <span className="status-badge active">Out</span>
+                                                                            <button
+                                                                                className="btn-return"
+                                                                                title="Mark as returned"
+                                                                                onClick={(e) => handleReturn(e, r.rental_id)}
+                                                                            >
+                                                                                <RotateCcw size={13} /> Return
+                                                                            </button>
                                                                         </div>
                                                                     ))}
                                                                 </div>
@@ -192,6 +299,7 @@ function CustomersPage() {
                 </>
             )}
 
+            {/* ADD CUSTOMER MODAL */}
             {showModal && (
                 <div className="modal-overlay" onClick={() => setShowModal(false)}>
                     <div className="modal fade-in" onClick={(e) => e.stopPropagation()}>
@@ -224,6 +332,63 @@ function CustomersPage() {
                                 <button className="btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
                                 <button className="btn-primary" onClick={handleAddCustomer}>Add Customer</button>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* EDIT CUSTOMER MODAL */}
+            {editModal && editData && (
+                <div className="modal-overlay" onClick={() => setEditModal(false)}>
+                    <div className="modal fade-in" onClick={(e) => e.stopPropagation()}>
+                        <h2><Pencil size={22} color="#B59B06" /> Edit Customer</h2>
+                        {editError && <div className="form-error">{editError}</div>}
+                        <div className="add-form">
+                            <div className="form-row">
+                                <div className="form-group">
+                                    <label>First Name *</label>
+                                    <input value={editData.first_name} onChange={(e) => setEditData({ ...editData, first_name: e.target.value })} />
+                                </div>
+                                <div className="form-group">
+                                    <label>Last Name *</label>
+                                    <input value={editData.last_name} onChange={(e) => setEditData({ ...editData, last_name: e.target.value })} />
+                                </div>
+                            </div>
+                            <div className="form-group">
+                                <label>Email</label>
+                                <input type="email" value={editData.email} onChange={(e) => setEditData({ ...editData, email: e.target.value })} />
+                            </div>
+                            <div className="form-group">
+                                <label>Phone</label>
+                                <input value={editData.phone} onChange={(e) => setEditData({ ...editData, phone: e.target.value })} />
+                            </div>
+                            <div className="form-group">
+                                <label>Address</label>
+                                <input value={editData.address} onChange={(e) => setEditData({ ...editData, address: e.target.value })} />
+                            </div>
+                            <div className="form-actions">
+                                <button className="btn-secondary" onClick={() => setEditModal(false)}>Cancel</button>
+                                <button className="btn-primary" onClick={handleEditCustomer}>Save Changes</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* DELETE CONFIRMATION MODAL */}
+            {deleteTarget && (
+                <div className="modal-overlay" onClick={() => setDeleteTarget(null)}>
+                    <div className="modal modal-sm fade-in" onClick={(e) => e.stopPropagation()}>
+                        <Trash2 size={36} color="#e05252" style={{ margin: '0 auto 0.75rem', display: 'block' }} />
+                        <h2 style={{ textAlign: 'center' }}>Delete Customer?</h2>
+                        <p style={{ textAlign: 'center', color: '#aaa', margin: '0.5rem 0 1.5rem' }}>
+                            This will permanently remove <strong>{deleteTarget.first_name} {deleteTarget.last_name}</strong> and all their rental history.
+                        </p>
+                        <div className="form-actions">
+                            <button className="btn-secondary" onClick={() => setDeleteTarget(null)}>Cancel</button>
+                            <button className="btn-danger" onClick={confirmDelete} disabled={deleteLoading}>
+                                {deleteLoading ? 'Deleting...' : 'Delete'}
+                            </button>
                         </div>
                     </div>
                 </div>
